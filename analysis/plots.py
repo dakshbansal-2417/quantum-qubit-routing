@@ -201,11 +201,13 @@ def summary(df, sc):
                   f"(largest solved to optimality on a block: {int(df.hard_vars[df.hard_status == 'optimal'].max()):,})"]
         notes = []
         if "hard_full" in sc:
-            f = sc.dropna(subset=["hard_full", "hard_block"])
+            full = sc.dropna(subset=["hard_full"])          # every full-chip MILP run
+            f = full.dropna(subset=["hard_block"])           # those that also have a block result
             same = (f.hard_full == f.hard_block).sum()
-            lines += [f"- Small circuits re-solved with the MILP on the full chip (n ≤ 5): {len(f)}; "
-                      f"same SWAP count as on the block: {same}/{len(f)}; optimality proven on "
-                      f"the full chip: {int((f.hard_full_status == 'optimal').sum())}/{len(f)} "
+            lines += [f"- Small circuits re-solved with the MILP on the full chip (n ≤ 5): {len(full)}; "
+                      f"same SWAP count as on the block: {same}/{len(f)} with a block result; "
+                      f"optimality proven on the full chip: "
+                      f"{int((full.hard_full_status == 'optimal').sum())}/{len(full)} "
                       f"(the 127-qubit model is much larger, so its lower bound stays weak)"]
             for _, r in f[f.hard_full != f.hard_block].iterrows():
                 notes.append(f"- {r.circuit}: the full-chip MILP stopped at {int(r.hard_full)} "
