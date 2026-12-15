@@ -32,8 +32,8 @@ import time
 from dataclasses import dataclass
 from itertools import permutations
 
-from hard_milp import WarmStart, pack_rounds
-from load_data import Hardware
+from .hard_milp import WarmStart, pack_rounds
+from .load_data import Hardware
 
 
 @dataclass

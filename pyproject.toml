@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qroute"
+version = "1.0.0"
+description = "Exact and heuristic qubit routing (SWAP minimization) for IBM's 127-qubit heavy-hex chips"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [
+  { name = "Harit Goyal" }, { name = "Daksh Bansal" },
+  { name = "Tanishq Bansal" }, { name = "Kavya Singla" },
+]
+keywords = ["quantum computing", "qubit routing", "qiskit", "mixed-integer programming", "optimization"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Topic :: Scientific/Engineering :: Mathematics",
+]
+dependencies = [
+  "qiskit>=2.0",
+  "qiskit-ibm-runtime>=0.40",
+  "highspy>=1.7",
+  "networkx>=3.0",
+  "numpy>=2.0",
+  "scipy>=1.12",
+  "pandas>=2.0",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.40"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+qroute = "qroute.cli:main"
+
+[project.urls]
+Repository = "https://github.com/dakshbansal-2417/quantum-qubit-routing"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

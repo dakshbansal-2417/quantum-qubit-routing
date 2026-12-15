@@ -28,3 +28,8 @@ submission/
 # route.py outputs in the project root
 /*.json
 /*.png
+
+# Build artifacts
+*.egg-info/
+build/
+dist/

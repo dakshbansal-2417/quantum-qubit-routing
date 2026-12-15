@@ -26,11 +26,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from easy_qp import solve_easy  # noqa: E402
-from exact_search import exact_route, to_warm_start  # noqa: E402
-from hard_milp import dag_merge, greedy_warm_start, solve_hard  # noqa: E402
-from load_data import list_small_circuits, load_circuit, load_hardware, region, subgraph  # noqa: E402
-from verify import check_map, equivalent, replay, routed_circuit, sabre  # noqa: E402
+from qroute.easy_qp import solve_easy  # noqa: E402
+from qroute.exact_search import exact_route, to_warm_start  # noqa: E402
+from qroute.hard_milp import dag_merge, greedy_warm_start, solve_hard  # noqa: E402
+from qroute.load_data import list_small_circuits, load_circuit, load_hardware, region, subgraph  # noqa: E402
+from qroute.verify import check_map, equivalent, replay, routed_circuit, sabre  # noqa: E402
 
 R = 2
 

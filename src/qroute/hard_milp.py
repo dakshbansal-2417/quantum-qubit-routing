@@ -44,7 +44,7 @@ import networkx as nx
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from load_data import Hardware
+from .load_data import Hardware
 
 Rounds = list[list[tuple[int, int]]]   # round -> SWAP edges
 

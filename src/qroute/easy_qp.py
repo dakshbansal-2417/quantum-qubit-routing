@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from load_data import Hardware, Workload
+from .load_data import Hardware, Workload
 
 
 @dataclass

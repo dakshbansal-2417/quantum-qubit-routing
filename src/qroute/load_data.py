@@ -7,6 +7,7 @@ A routing instance is:
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,8 +15,10 @@ import networkx as nx
 import numpy as np
 from qiskit import QuantumCircuit, qasm2, transpile
 
-ROOT = Path(__file__).resolve().parents[1]
-QASMBENCH_SMALL = ROOT / "data" / "QASMBench" / "small"
+ROOT = Path(__file__).resolve().parents[2]
+# QASMBench location: <repo>/data/QASMBench, or set QROUTE_DATA to another folder
+QASMBENCH = Path(os.environ.get("QROUTE_DATA", ROOT / "data" / "QASMBench"))
+QASMBENCH_SMALL = QASMBENCH / "small"
 
 
 # --------------------------------------------------------------------------- hardware

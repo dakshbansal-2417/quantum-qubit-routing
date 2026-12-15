@@ -14,8 +14,8 @@ from qiskit.quantum_info import Operator
 from qiskit.transpiler import CouplingMap
 from qiskit.transpiler.passes import CheckMap
 
-from hard_milp import WarmStart, apply_swap
-from load_data import Hardware, Workload
+from .hard_milp import WarmStart, apply_swap
+from .load_data import Hardware, Workload
 
 
 def coupling_map(hw: Hardware) -> CouplingMap:

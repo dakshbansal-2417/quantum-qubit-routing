@@ -27,43 +27,7 @@ C_EASY, C_HARD, C_SABRE, C_GREY = "#d1495b", "#2e86ab", "#7a7a7a", "#c8c8c8"
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
 
 
-# --------------------------------------------------------------------------- layouts
-def _draw(ax, sub, layout, title, swaps=None, gates=None):
-    pos = {p: sub.pos[p] for p in range(sub.num_qubits)}
-    used = {p: i for i, p in enumerate(layout)}
-    nx.draw_networkx_edges(sub.graph, pos, ax=ax, edge_color=C_GREY, width=2)
-    if gates:
-        pairs = {}
-        for a, b in gates:
-            k = tuple(sorted((layout[a], layout[b])))
-            pairs[k] = pairs.get(k, 0) + 1
-        for (p, q), c in pairs.items():
-            if sub.dist[p, q] > 1:
-                ax.plot(*zip(pos[p], pos[q]), ls=":", color=C_EASY, lw=0.8 + 0.4 * c, alpha=0.7)
-    if swaps:
-        for p, q in swaps:
-            ax.plot(*zip(pos[p], pos[q]), color=C_HARD, lw=4, alpha=0.5, solid_capstyle="round")
-    nx.draw_networkx_nodes(sub.graph, pos, ax=ax, node_size=260, nodelist=list(pos),
-                           node_color=["#1f3b57" if p in used else "white" for p in pos],
-                           edgecolors="#1f3b57")
-    nx.draw_networkx_labels(sub.graph, pos, ax=ax, font_size=8, font_color="white",
-                            labels={p: f"q{i}" for p, i in used.items()})
-    ax.set_title(title, fontsize=10)
-    ax.axis("off")
-
-
-def plot_layouts(sub, nodes, work, easy_layout, hard, path):
-    """Easy layout (dotted = gates that are not adjacent) vs hard layout + SWAPs."""
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2))
-    _draw(axes[0], sub, easy_layout, f"Easy layout\n(dotted: interacting pairs not wired together)",
-          gates=work.gates)
-    sw = [e for gap in hard.swaps for rnd in gap for e in rnd]
-    _draw(axes[1], sub, hard.layout, f"Hard model: {len(sw)} SWAPs\n(blue: edges where SWAPs happen)",
-          swaps=sw)
-    fig.suptitle(f"{work.name} on FakeBrisbane qubits {min(nodes)}–{max(nodes)}", fontsize=11)
-    fig.tight_layout()
-    fig.savefig(path, dpi=160)
-    plt.close(fig)
+from qroute.plotting import plot_layouts  # noqa: E402
 
 
 # --------------------------------------------------------------------------- figures
@@ -143,9 +107,9 @@ def fig_full_chip(sc):
 
 
 def example_layouts(df):
-    from easy_qp import solve_easy
-    from hard_milp import HardResult  # noqa: F401
-    from load_data import QASMBENCH_SMALL, load_circuit, load_hardware, subgraph
+    from qroute.easy_qp import solve_easy
+    from qroute.hard_milp import HardResult  # noqa: F401
+    from qroute.load_data import QASMBENCH_SMALL, load_circuit, load_hardware, subgraph
     sols = json.loads((RES / "solutions.json").read_text())
     hw = load_hardware()
     for name in ("adder_n4", "error_correctiond3_n5"):

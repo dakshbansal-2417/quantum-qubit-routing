@@ -30,10 +30,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from easy_qp import solve_easy, static_cost  # noqa: E402
-from hard_milp import greedy_warm_start, model_size, solve_hard  # noqa: E402
-from load_data import QASMBENCH_SMALL, load_circuit, load_hardware, region, subgraph  # noqa: E402
-from verify import replay, sabre  # noqa: E402
+from qroute.easy_qp import solve_easy, static_cost  # noqa: E402
+from qroute.hard_milp import greedy_warm_start, model_size, solve_hard  # noqa: E402
+from qroute.load_data import QASMBENCH_SMALL, load_circuit, load_hardware, region, subgraph  # noqa: E402
+from qroute.verify import replay, sabre  # noqa: E402
 
 OUT = ROOT / "experiments" / "results"
 MEDIUM = QASMBENCH_SMALL.parent / "medium"
