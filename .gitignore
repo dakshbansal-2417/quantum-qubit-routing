@@ -21,3 +21,10 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Local submission bundle (duplicate of the repo)
+submission/
+
+# route.py outputs in the project root
+/*.json
+/*.png

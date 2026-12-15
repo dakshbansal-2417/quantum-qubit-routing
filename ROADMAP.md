@@ -18,7 +18,7 @@ Each step ends with a commit + push to GitHub, so the repo always shows a workin
 | 7 | Analysis & plots + full-chip scale run | `experiments/run_scale.py`, `analysis/plots.py` → figures + `analysis/summary.md` | Analysis | ✅ pushed |
 | 8 | One-command model | `route.py`: easy + SABRE + exact search + MILP + verification on any circuit | Solution demo | ✅ pushed |
 | 9 | Reproducibility | pinned `requirements.txt`, data download script, step-by-step README for Windows/macOS/Linux, tested on a fresh clone | Code submission | ✅ pushed |
-| 10 | Final report | `report/`: formulations, results, verification, discussion | Final report | ⬜ |
+| 10 | Final report | `report/Quantum_Qubit_Routing_Report.pdf` (20 pages) | Final report | ✅ submitted |
 
 ## Step details
 
