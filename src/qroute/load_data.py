@@ -102,7 +102,7 @@ def load_circuit(path: str | Path) -> Workload:
     path = Path(path)
     qc = qasm2.load(
         str(path),
-        include_path=[str(path.parent), str(QASMBENCH_SMALL)],
+        include_path=[str(d) for d in (path.parent, QASMBENCH_SMALL) if d.is_dir()],
         custom_instructions=qasm2.LEGACY_CUSTOM_INSTRUCTIONS,
     )
     qc = qc.remove_final_measurements(inplace=False) or qc
