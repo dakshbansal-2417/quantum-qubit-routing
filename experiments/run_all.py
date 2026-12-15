@@ -26,6 +26,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from qroute.blocks import choose_block  # noqa: E402
 from qroute.easy_qp import solve_easy  # noqa: E402
 from qroute.exact_search import exact_route, to_warm_start  # noqa: E402
 from qroute.hard_milp import dag_merge, greedy_warm_start, solve_hard  # noqa: E402
@@ -42,7 +43,8 @@ def check(w, res, sub):
             "equivalent": equivalent(w, res.layout, qc, sub)}
 
 
-def run(time_limit: float, max_gates: int, min_qubits: int, search_limit: float):
+def run(time_limit: float, max_gates: int, min_qubits: int, search_limit: float,
+        block_method: str = "best"):
     hw = load_hardware()
     rows, sols = [], {}
     for path in list_small_circuits():
@@ -53,7 +55,7 @@ def run(time_limit: float, max_gates: int, min_qubits: int, search_limit: float)
         K = len(dag_merge(w.gates)[0])
         if w.n < min_qubits or K == 0 or K > max_gates:
             continue
-        nodes = region(hw, max(w.n + 4, 2 * w.n))
+        nodes, block_kind = choose_block(w, hw, method=block_method)
         sub = subgraph(hw, nodes)
         print(f"{w.name}: n={w.n} gates={len(w.gates)} (distinct {K}) region={len(nodes)}",
               flush=True)
@@ -102,7 +104,7 @@ def run(time_limit: float, max_gates: int, min_qubits: int, search_limit: float)
         checks = {"hard": check(w, hard, sub), "easy_milp": check(w, fixed, sub)}
         row = {
             "circuit": w.name, "n": w.n, "gates": len(w.gates), "distinct_gates": K,
-            "region": len(nodes),
+            "region": len(nodes), "block": block_kind,
             "easy_objective": round(easy.objective, 4),
             "easy_kyfan_bound": round(easy.certificate["kyfan_lower_bound"], 4),
             "easy_certified": easy.certificate["optimal"],
@@ -161,6 +163,8 @@ if __name__ == "__main__":
     ap.add_argument("--time-limit", type=float, default=120.0)
     ap.add_argument("--max-gates", type=int, default=45)
     ap.add_argument("--search-limit", type=float, default=600.0)
+    ap.add_argument("--block", default="best", choices=["best", "footprint", "centre"],
+                    help="chip block for the exact methods (see src/qroute/blocks.py)")
     ap.add_argument("--min-qubits", type=int, default=3)
     a = ap.parse_args()
-    run(a.time_limit, a.max_gates, a.min_qubits, a.search_limit)
+    run(a.time_limit, a.max_gates, a.min_qubits, a.search_limit, a.block)
