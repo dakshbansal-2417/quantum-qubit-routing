@@ -20,6 +20,17 @@ Each step ends with a commit + push to GitHub, so the repo always shows a workin
 | 9 | Reproducibility | pinned `requirements.txt`, data download script, step-by-step README for Windows/macOS/Linux, tested on a fresh clone | Code submission | ✅ pushed |
 | 10 | Final report | `report/Quantum_Qubit_Routing_Report.pdf` (20 pages) | Final report | ✅ submitted |
 
+### After submission: improvements
+
+| Step | What | Output | Status |
+|---|---|---|---|
+| 11 | Installable package | `src/qroute/`, `pyproject.toml`, `qroute` command, MIT license | ✅ pushed |
+| 12 | Tests and CI | `tests/` (pytest, no data download needed), GitHub Actions on every push | ✅ pushed |
+| 13 | Shape-aware chip blocks | `src/qroute/blocks.py`: footprint block from SABRE's full-chip routing vs centred block; fixes ising_n10 (5 → 0 SWAPs); all experiments rerun | ✅ pushed |
+| 14 | Noise-aware routing | `src/qroute/noise.py`, `--objective noise`: MILP maximizes estimated success probability from FakeBrisbane calibration; `experiments/run_noise.py` | ✅ pushed |
+| 15 | Interactive demo | `app.py` (Streamlit): pick or upload a circuit, see the proven-optimal routing | ✅ pushed |
+| 16 | README showcase | headline results and figures at the top | ✅ pushed |
+
 ## Step details
 
 **2. Data pipeline.** Load the 127-qubit / 144-edge coupling graph and all-pairs hop distances. Parse each OpenQASM circuit into an ordered list of CNOT pairs and interaction counts `w_ij`. Choose a connected region of size `max(n+4, 2n)` around the chip centre, shared by both models.
@@ -28,7 +39,7 @@ Each step ends with a commit + push to GitHub, so the repo always shows a workin
 
 **4. Hard model.** Binary `x[i,p,t]` and `s[e,t]`. Minimize total SWAPs subject to placement, adjacency, disjoint-SWAP, movement and dependency-order constraints. Gates on disjoint qubits may share a time slot. Strengthening cuts: two-way adjacency, no SWAP of two empty spots. Warm start from the better of a lookahead greedy router and SABRE, so the MILP is never worse than SABRE. Optional fixed initial layout (easy layout + optimal routing).
 
-**4b. Exact search (certifier).** `src/exact_search.py` solves the same hard problem by breadth-first search over (placement, gate progress) states, one SWAP per move, with admissible pruning. It needs no slot structure and no round limit, so its answer is the true optimum. The MILP constraints are unchanged: the search only supplies a starting solution and a proven lower bound. Feasible when the number of initial placements m!/(m-n)! is at most 1.5 million (n ≤ 6 here); always feasible for a fixed layout.
+**4b. Exact search (certifier).** `src/qroute/exact_search.py` solves the same hard problem by breadth-first search over (placement, gate progress) states, one SWAP per move, with admissible pruning. It needs no slot structure and no round limit, so its answer is the true optimum. The MILP constraints are unchanged: the search only supplies a starting solution and a proven lower bound. Feasible when the number of initial placements m!/(m-n)! is at most 1.5 million (n ≤ 6 here); always feasible for a fixed layout.
 
 **5. Verification.** Every solution is replayed by hand, checked with Qiskit `CheckMap`, and (for regions ≤ 11 qubits) proven unitarily equivalent to the original circuit. SABRE (best of 20 seeds) is the industry baseline.
 

@@ -3,4 +3,4 @@
 Easy model (spectral placement), hard model (time-expanded MILP), exact search
 certifier, noise-aware objective, and three-way verification.
 """
-__version__ = "1.0.0"
+__version__ = "1.1.0"
