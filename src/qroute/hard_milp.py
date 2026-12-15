@@ -64,6 +64,7 @@ class HardResult:
     num_vars: int
     num_constraints: int
     seconds: float
+    cost: float | None = None   # objective value (= SWAPs, or -log success probability)
 
 
 def apply_swap(where: list[int], p: int, q: int) -> list[int]:
@@ -198,8 +199,16 @@ def model_size(gates, n: int, hw: Hardware, warm: WarmStart, rounds_per_gate: in
 
 def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
                rounds_per_gate: int = 2, fix_layout: bool = False,
-               time_limit: float = 120.0, verbose: bool = False) -> HardResult:
+               time_limit: float = 120.0, verbose: bool = False,
+               noise: dict | None = None, warm_key=None) -> HardResult:
     """Solve the MILP.
+
+    noise:       None minimizes SWAPs. A dict {"edge": w_e per hw.edges, "readout": r_p
+                 per qubit} with w = -log(1 - error) switches to the noise-aware
+                 objective: maximize the estimated success probability, i.e. minimize
+                 sum_gates w_e(gate) + 3 * sum_swaps w_e + sum_qubits r_p(final position).
+                 Extra variables y[g,e] = 1 when slot gate g runs on edge e (8).
+    warm_key:    how to pick the best warm start (default: fewest SWAPs).
 
     warm_starts: feasible routings (greedy, SABRE, ...). The one with the fewest SWAPs
                  is given to HiGHS and also fixes the slot structure.
@@ -214,7 +223,7 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
     nbr = {p: list(hw.graph.neighbors(p)) for p in range(m)}
     edges_at = {p: [k for k, (u, v) in enumerate(E) if p in (u, v)] for p in range(m)}
 
-    ws = min(warm_starts, key=lambda w: w.swaps)
+    ws = min(warm_starts, key=warm_key or (lambda w: w.swaps))
     warm_swaps, start_layout, warm, slot_of = ws.swaps, ws.layout, ws.gaps, ws.slot_of
     K = len(warm)
     # distinct gate pairs per slot (repeats at the same placement need one constraint)
@@ -232,6 +241,17 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
     X = lambda i, p, t: (t * n + i) * m + p          # noqa: E731
     Sv = lambda e, t: nx_ + t * len(E) + e           # noqa: E731
     nvar = nx_ + len(E) * T
+    ny0 = nvar
+    ypairs = []                                    # (slot, (a, b), CNOT count)
+    if noise is not None:
+        for k in range(K):
+            cnt = {}
+            for j, g in enumerate(gates):
+                if slot_of[j] == k:
+                    key = tuple(sorted(g)); cnt[key] = cnt.get(key, 0) + 1
+            ypairs += [(k, pr, c) for pr, c in sorted(cnt.items())]
+        nvar += len(ypairs) * len(E)
+    Y = lambda g, e: ny0 + g * len(E) + e            # noqa: E731
 
     rows, cols, vals, lo, hi = [], [], [], [], []
     r = 0
@@ -269,7 +289,25 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
                 add([(X(i, p, t + 1), 1), (X(i, p, t), -1)]
                     + [(Sv(e, t), 1) for e in edges_at[p]], 0, np.inf)
 
+    for g, (k, (a, b), _) in enumerate(ypairs):              # (8) which edge gate g uses
+        t = int(tau[k])
+        for e, (p, q) in enumerate(E):
+            add([(Y(g, e), 1), (X(a, p, t), -1), (X(b, q, t), -1)], -1, np.inf)
+            add([(Y(g, e), 1), (X(a, q, t), -1), (X(b, p, t), -1)], -1, np.inf)
+
     A = csr_matrix((vals, (rows, cols)), shape=(r, nvar))
+    cost = np.zeros(nvar)
+    if noise is None:
+        cost[nx_:ny0] = 1.0
+    else:
+        w = np.asarray(noise["edge"], dtype=float)
+        for t in range(T):
+            cost[[Sv(e, t) for e in range(len(E))]] = 3 * w
+        for g, (_, _, c) in enumerate(ypairs):
+            cost[[Y(g, e) for e in range(len(E))]] = c * w
+        ro = np.asarray(noise["readout"], dtype=float)
+        for i in range(n):
+            cost[[X(i, p, S - 1) for p in range(m)]] += ro
     lb, ub = np.zeros(nvar), np.ones(nvar)
     if fix_layout:
         for i, p in enumerate(start_layout):
@@ -278,6 +316,7 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
     # ---- warm start vector from the greedy schedule (padded to R_k rounds per gap)
     x0 = np.zeros(nvar)
     where, t = list(start_layout), 0
+    at = {0: list(where)}
     for i, p in enumerate(where):
         x0[X(i, p, 0)] = 1
     for k in range(K):
@@ -286,8 +325,12 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
                 x0[Sv(eidx[(p, q)], t)] = 1
                 where = apply_swap(where, p, q)
             t += 1
+            at[t] = list(where)
             for i, p in enumerate(where):
                 x0[X(i, p, t)] = 1
+    for g, (k, (a, b), _) in enumerate(ypairs):
+        pos = at[int(tau[k])]
+        x0[Y(g, eidx[tuple(sorted((pos[a], pos[b])))])] = 1
 
     # ---- HiGHS
     h = highspy.Highs()
@@ -295,8 +338,7 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
     h.setOptionValue("time_limit", float(time_limit))
     h.setOptionValue("mip_rel_gap", 0.0)
     h.addVars(nvar, lb, ub)
-    h.changeColsCost(nvar - nx_, np.arange(nx_, nvar, dtype=np.int32),
-                     np.ones(nvar - nx_))
+    h.changeColsCost(nvar, np.arange(nvar, dtype=np.int32), cost)
     h.changeColsIntegrality(nvar, np.arange(nvar, dtype=np.int32),
                             np.array([highspy.HighsVarType.kInteger] * nvar))
     h.addRows(r, np.array(lo), np.array(hi), A.nnz,
@@ -327,8 +369,9 @@ def solve_hard(gates, n: int, hw: Hardware, warm_starts: list[WarmStart],
             gap.append([E[e] for e in range(len(E)) if xv[Sv(e, t)]])
             t += 1
         swaps.append(gap)
-    return HardResult(status=status, objective=float(xv[nx_:].sum()),
+    return HardResult(status=status, objective=float(xv[nx_:ny0].sum()),
                       dual_bound=float(info.mip_dual_bound), gap=float(info.mip_gap),
                       layout=layout, swaps=swaps, slot_of=slot_of,
                       warm_start=int(warm_swaps), warm_source=ws.source, rounds=rounds,
-                      num_vars=nvar, num_constraints=r, seconds=secs)
+                      num_vars=nvar, num_constraints=r, seconds=secs,
+                      cost=float(cost @ xv))

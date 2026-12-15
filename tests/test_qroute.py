@@ -151,3 +151,21 @@ def test_cli_end_to_end(tmp_path):
     res = json.loads(out.read_text())
     assert res["hard"]["status"] == "optimal" and res["hard"]["swaps"] == 1
     assert all(v is not False for v in res["verified"].values())
+
+
+# --------------------------------------------------------------------------- noise-aware
+def test_noise_objective_never_lowers_success_probability(hw, all_pairs4):
+    from qroute.noise import calibration, esp, warm_from, weights
+    edge_err, readout = calibration()
+    nodes = sorted(region(hw, 8))
+    sub = subgraph(hw, nodes)
+    swap_opt = solve_hard(all_pairs4.gates, all_pairs4.n, sub,
+                          [sabre(all_pairs4, sub, seeds=range(3))], time_limit=60)
+    noise_opt = solve_hard(all_pairs4.gates, all_pairs4.n, sub, [warm_from(swap_opt, "swap_opt")],
+                           time_limit=60, noise=weights(nodes, sub, edge_err, readout))
+    e_swap = esp(all_pairs4, swap_opt.slot_of, swap_opt.layout, swap_opt.swaps, nodes, edge_err, readout)
+    e_noise = esp(all_pairs4, noise_opt.slot_of, noise_opt.layout, noise_opt.swaps, nodes, edge_err, readout)
+    assert noise_opt.status == "optimal"
+    assert replay(all_pairs4.gates, noise_opt.slot_of, noise_opt.layout, noise_opt.swaps, sub)["ok"]
+    assert e_noise["esp"] >= e_swap["esp"] - 1e-9
+    assert abs(-e_noise["log_esp"] - noise_opt.cost) < 1e-6      # MILP objective = -log ESP

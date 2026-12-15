@@ -2,7 +2,8 @@
 
     python analysis/plots.py
 
-Reads experiments/results/{results.csv, solutions.json, scale_results.csv} and writes
+Reads experiments/results/{results.csv, solutions.json, scale_results.csv,
+noise_results.csv} and writes
 analysis/figures/*.png and analysis/summary.md.
 """
 from __future__ import annotations
@@ -125,8 +126,32 @@ def example_layouts(df):
         plot_layouts(sub, nodes, work, s["easy"]["layout"], hard, FIG / f"layout_{name}.png")
 
 
+def fig_noise(nz):
+    d = nz.sort_values("noise_opt_esp")
+    x = np.arange(len(d))
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    bars = [("sabre_esp", C_SABRE, "SABRE (noise-blind)"),
+            ("swap_opt_esp", C_EASY, "Fewest SWAPs (our MILP)"),
+            ("qiskit_l1_esp", "#edae49", "Qiskit noise-aware layout"),
+            ("noise_opt_esp", C_HARD, "Noise-aware MILP (ours)")]
+    for k, (col, c, lab) in enumerate(bars):
+        ax.bar(x + (k - 1.5) * 0.2, d[col], 0.2, color=c, label=lab)
+    for i, (_, r) in enumerate(d.iterrows()):
+        if r.noise_opt_status == "optimal":
+            ax.text(i + 0.3, r.noise_opt_esp + 0.01, "✓", ha="center", fontsize=8, color=C_HARD)
+    ax.set_xticks(x, d.circuit, rotation=35, ha="right")
+    ax.set_ylabel("Estimated success probability")
+    ax.set_ylim(0, 1.08)
+    ax.set_title("Noise-aware routing on FakeBrisbane calibration data "
+                 "(higher is better, ✓ = proven optimal)", fontsize=10)
+    ax.legend(frameon=False, loc="upper left", ncol=4, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(FIG / "noise_aware.png", dpi=160)
+    plt.close(fig)
+
+
 # --------------------------------------------------------------------------- summary
-def summary(df, sc):
+def summary(df, sc, noi=None):
     nz = df[df.hard > 0]
     ratio = (nz.easy_milp / nz.hard)
     lines = [
@@ -187,12 +212,45 @@ def summary(df, sc):
                              f"interactions form a chain, and a BFS-shaped block has no straight "
                              f"path that long. Block results are optimal for the block, not for "
                              f"the whole chip.")
+        if "block" in df:
+            kinds = df.block.value_counts().to_dict()
+            lines += [f"- Chip block for the exact methods: best of a circuit-shaped "
+                      f"(footprint) block and a centred block, judged by SABRE "
+                      f"({kinds.get('footprint', 0)} footprint, {kinds.get('centre', 0)} centre); "
+                      f"see `src/qroute/blocks.py`"]
         lines += ["", "## Limitations found", ""] + (notes or ["- none"])
         lines += ["", "| circuit | n | CNOTs | easy layout + SABRE | SABRE | MILP vars (full chip) |",
                   "|---|---|---|---|---|---|"]
         for _, r in ok.iterrows():
             lines.append(f"| {r.circuit} | {int(r.n)} | {int(r.gates)} | {int(r.easy_sabre)} | "
                          f"{int(r.sabre)} | {int(r.milp_vars):,} |")
+    if noi is not None:
+        g = np.exp(np.log(noi.noise_opt_esp / noi.swap_opt_esp).mean())
+        gq = np.exp(np.log(noi.noise_opt_esp / noi.qiskit_l1_esp).mean())
+        best = (noi.noise_opt_esp / noi.swap_opt_esp).idxmax()
+        lines += ["", "## Noise-aware routing", "",
+                  "Objective: maximize the estimated success probability (product of "
+                  "(1 - error) over every CNOT, 3 per SWAP, and readout) using FakeBrisbane's "
+                  "calibration data. See `src/qroute/noise.py`.", "",
+                  f"- Circuits: {len(noi)}, all verified: "
+                  f"{bool(noi[['sabre_ok', 'swap_opt_ok', 'noise_opt_ok']].all().all())}; "
+                  f"noise-aware optimum proven: {int((noi.noise_opt_status == 'optimal').sum())}/{len(noi)}",
+                  f"- Noise-aware vs fewest-SWAP solution: {g:.2f}x success probability "
+                  f"(geometric mean), best {noi.noise_opt_esp[best] / noi.swap_opt_esp[best]:.2f}x "
+                  f"({noi.circuit[best]})",
+                  f"- Noise-aware vs Qiskit's noise-aware layout: {gq:.2f}x (geometric mean); "
+                  f"better or equal on {int((noi.noise_opt_esp >= noi.qiskit_l1_esp - 1e-9).sum())}/{len(noi)}",
+                  f"- Circuits where the noise-aware solution uses more SWAPs than the minimum "
+                  f"but succeeds more often: "
+                  f"{', '.join(noi.circuit[noi.noise_opt_swaps > noi.swap_opt_swaps]) or 'none'}", "",
+                  "| circuit | n | SABRE | fewest SWAPs (SWAPs) | Qiskit noise-aware | "
+                  "noise-aware MILP (SWAPs) | proven |",
+                  "|---|---|---|---|---|---|---|"]
+        for _, r in noi.iterrows():
+            lines.append(f"| {r.circuit} | {r.n} | {r.sabre_esp:.3f} | {r.swap_opt_esp:.3f} "
+                         f"({int(r.swap_opt_swaps)}) | {r.qiskit_l1_esp:.3f} | "
+                         f"{r.noise_opt_esp:.3f} ({int(r.noise_opt_swaps)}) | "
+                         f"{'yes' if r.noise_opt_status == 'optimal' else 'no'} |")
     (ROOT / "analysis" / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -200,10 +258,13 @@ if __name__ == "__main__":
     FIG.mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(RES / "results.csv")
     sc = pd.read_csv(RES / "scale_results.csv") if (RES / "scale_results.csv").exists() else None
+    nz = pd.read_csv(RES / "noise_results.csv") if (RES / "noise_results.csv").exists() else None
     fig_price_of_realism(df)
+    if nz is not None:
+        fig_noise(nz)
     example_layouts(df)
     if sc is not None:
         fig_scaling(df, sc)
         fig_full_chip(sc)
-    summary(df, sc)
+    summary(df, sc, nz)
     print("Wrote", ", ".join(p.name for p in sorted(FIG.glob("*.png"))), "and summary.md")
